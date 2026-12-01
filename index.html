@@ -360,7 +360,7 @@ const KEYS = {
   items: 'fridgeMap.items', shopping: 'fridgeMap.shopping', receipts: 'fridgeMap.receipts',
   lastRecipes: 'fridgeMap.lastRecipes', settings: 'fridgeMap.settings'
 };
-const DEFAULT_MODEL = 'claude-haiku-5-5';
+const DEFAULT_MODEL = 'gemini-flash-latest';
 function load(k, fb) { try { const v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch { return fb; } }
 function save(k, v) {
   try { localStorage.setItem(k, JSON.stringify(v)); }
@@ -373,6 +373,8 @@ const S = {
   lastRecipes: load(KEYS.lastRecipes, null),
   settings: Object.assign({ apiKey: '', model: DEFAULT_MODEL }, load(KEYS.settings, {}))
 };
+// 예전(Claude) 설정이 남아 있으면 Gemini로 바꿈
+if (!/^gemini/i.test(S.settings.model || '')) { S.settings.model = DEFAULT_MODEL; if (/^sk-ant/.test(S.settings.apiKey || '')) S.settings.apiKey = ''; }
 const persist = {
   items() { save(KEYS.items, S.items); },
   shopping() { save(KEYS.shopping, S.shopping); },
@@ -709,53 +711,64 @@ function setSeg(root, name, v) {
 }
 
 /* =========================================================
-   Claude API
+   Google Gemini API (무료 등급 키로 사용)
    ========================================================= */
-async function callClaude({ system, content, maxTokens = 16000 }) {
+// 모델 이름이 자주 바뀌어서 '최신 Flash'를 가리키는 별칭을 기본값으로 쓰고,
+// 없거나 붐비면 가벼운 모델로 한 번 더 시도함
+const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+async function callAI({ system, text, image }) {
   const key = (S.settings.apiKey || '').trim();
-  if (!key) throw new UserError('설정에서 Claude API 키를 먼저 입력해 주세요.', 'nokey');
-  let res;
-  try {
-    res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: (S.settings.model || DEFAULT_MODEL).trim(),
-        max_tokens: maxTokens,
-        system,
-        messages: [{ role: 'user', content }]
-      })
-    });
-  } catch (e) {
-    throw new UserError('인터넷 연결을 확인해 주세요. 서버에 연결하지 못했어요.');
+  if (!key) throw new UserError('설정에서 Gemini API 키를 먼저 입력해 주세요.', 'nokey');
+  const first = (S.settings.model || DEFAULT_MODEL).trim();
+  const models = [first, ...FALLBACK_MODELS.filter(m => m !== first)];
+  const parts = [];
+  if (image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: image } });
+  parts.push({ text });
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts }],
+    generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 }
+  });
+  let lastErr = null;
+  for (const model of models) {
+    let res;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+        body: payload
+      });
+    } catch (e) {
+      throw new UserError('인터넷 연결을 확인해 주세요. 서버에 연결하지 못했어요.');
+    }
+    let body = null;
+    try { body = await res.json(); } catch {}
+    if (!res.ok) {
+      const apiMsg = body?.error?.message || '';
+      if (/api key/i.test(apiMsg) || res.status === 401) throw new UserError('Gemini API 키가 올바르지 않아요. 설정에서 다시 확인해 주세요.' + (apiMsg ? `\n(${apiMsg})` : ''), 'badkey');
+      const map = {
+        400: '요청이 올바르지 않아요. 다른 사진으로 다시 시도해 주세요.',
+        403: '이 API 키로는 사용할 수 없어요. Google AI Studio에서 키와 프로젝트 상태를 확인해 주세요.',
+        404: '모델을 찾지 못했어요. 설정의 모델 이름을 확인해 주세요.',
+        429: '무료 사용량을 다 썼거나 요청이 너무 많아요. 잠시(또는 내일) 뒤 다시 시도해 주세요.',
+        500: 'Gemini 서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+        503: 'Gemini 서버가 지금 붐벼요. 잠시 뒤 다시 시도해 주세요.'
+      };
+      const base = map[res.status] || (res.status >= 500 ? map[500] : `오류가 났어요 (${res.status}).`);
+      lastErr = new UserError(base + (apiMsg ? `\n(${apiMsg})` : ''), res.status === 403 ? 'badkey' : '');
+      if ([404, 429, 500, 503].includes(res.status)) continue; // 다음 모델로
+      throw lastErr;
+    }
+    if (body?.promptFeedback?.blockReason) throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
+    const cand = body?.candidates?.[0];
+    if (cand?.finishReason === 'MAX_TOKENS') throw new UserError('응답이 너무 길어서 잘렸어요. 다시 시도해 주세요.');
+    if (cand?.finishReason && !['STOP', 'FINISH_REASON_UNSPECIFIED'].includes(cand.finishReason) && !cand?.content?.parts?.length)
+      throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
+    // 생각 요약(thought) 조각은 빼고 실제 답만 씀
+    const out = (cand?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('\n');
+    return parseJsonLoose(out);
   }
-  let body = null;
-  try { body = await res.json(); } catch {}
-  if (!res.ok) {
-    const apiMsg = body?.error?.message || '';
-    const map = {
-      400: '요청이 올바르지 않아요. 모델 이름이나 사진을 확인해 주세요.',
-      401: 'API 키가 올바르지 않아요. 설정에서 다시 확인해 주세요.',
-      403: '이 API 키로는 사용할 수 없어요. 권한이나 결제 상태를 확인해 주세요.',
-      404: '모델을 찾지 못했어요. 설정의 모델 이름을 확인해 주세요.',
-      413: '사진이 너무 커요. 다시 찍어 주세요.',
-      429: '요청이 너무 많거나 사용 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.',
-      500: 'Claude 서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
-      529: 'Claude 서버가 지금 붐벼요. 잠시 뒤 다시 시도해 주세요.'
-    };
-    const base = map[res.status] || (res.status >= 500 ? map[500] : `오류가 났어요 (${res.status}).`);
-    throw new UserError(base + (apiMsg ? `\n(${apiMsg})` : ''), res.status === 401 ? 'badkey' : '');
-  }
-  if (body?.stop_reason === 'refusal') throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
-  if (body?.stop_reason === 'max_tokens') throw new UserError('응답이 너무 길어서 잘렸어요. 다시 시도해 주세요.');
-  // 생각(thinking) 블록이 앞에 올 수 있어서 text 블록을 찾아 씀
-  const text = (body?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
-  return parseJsonLoose(text);
+  throw lastErr || new UserError('AI에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
 class UserError extends Error { constructor(msg, code) { super(msg); this.code = code || ''; } }
 function parseJsonLoose(text) {
@@ -794,7 +807,7 @@ const backBtn = (act = 'close-screen') => `<button class="icon-btn" data-act="${
 
 function startReceipt() {
   if (!S.settings.apiKey) {
-    openSettings('영수증을 읽으려면 Claude API 키가 필요해요. 아래에 입력해 주세요.');
+    openSettings('영수증을 읽으려면 Gemini API 키가 필요해요. 아래에 입력해 주세요.');
     return;
   }
   openSheet(`<h2>영수증 추가</h2>
@@ -834,13 +847,7 @@ async function handleReceiptFile(file) {
   const token = screenState = { loading: true };
   try {
     const data = await resizeImage(file);
-    const json = await callClaude({
-      system: RECEIPT_SYSTEM,
-      content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } },
-        { type: 'text', text: '이 영수증을 읽어 줘.' }
-      ]
-    });
+    const json = await callAI({ system: RECEIPT_SYSTEM, image: data, text: '이 영수증을 읽어 줘.' });
     if (screenState !== token) return; // 사용자가 닫음
     showConfirm(json);
   } catch (e) {
@@ -1001,12 +1008,12 @@ function renderRecipes() {
   area.innerHTML = html;
 }
 async function goRecipes() {
-  if (!S.settings.apiKey) { openSettings('요리 추천을 받으려면 Claude API 키가 필요해요.'); return; }
+  if (!S.settings.apiKey) { openSettings('요리 추천을 받으려면 Gemini API 키가 필요해요.'); return; }
   recipeLoading = true; renderRecipes();
   const list = sortItems(S.items).sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999))
     .map(it => { const d = daysLeft(it.expiresAt); return `- ${it.name} ${it.quantity}${it.unit || ''} (${STORAGE_LABEL[it.storage]}${d == null ? '' : d < 0 ? ', 기한 지남' : `, D-${d}`})`; }).join('\n');
   try {
-    const json = await callClaude({ system: RECIPE_SYSTEM, content: [{ type: 'text', text: `우리 집 재료 목록이야 (기한 임박순):\n${list}` }] });
+    const json = await callAI({ system: RECIPE_SYSTEM, text: `우리 집 재료 목록이야 (기한 임박순):\n${list}` });
     const recipes = (Array.isArray(json?.recipes) ? json.recipes : []).slice(0, 3).map(r => ({
       title: String(r?.title || '요리'), time: Number(r?.time) || 15,
       uses: (r?.uses || []).map(String), missing: (r?.missing || []).map(String), steps: (r?.steps || []).map(String).slice(0, 6)
@@ -1057,13 +1064,13 @@ function openSettings(notice) {
     <div class="screen-body">
       ${notice ? `<div class="err">${esc(notice)}</div>` : ''}
       <div class="card-box">
-        <h3>Claude API</h3>
+        <h3>Gemini API (무료)</h3>
         <label class="field"><span>API 키</span>
-          <div class="pw"><input class="inp" id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(S.settings.apiKey)}">
+          <div class="pw"><input class="inp" id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" value="${esc(S.settings.apiKey)}">
           <button type="button" data-act="toggle-key" aria-label="키 보기">👁</button></div></label>
         <label class="field"><span>모델 이름</span><input class="inp" id="setModel" spellcheck="false" value="${esc(S.settings.model || DEFAULT_MODEL)}"></label>
         <button class="btn pri block" data-act="save-settings">저장</button>
-        <p class="note">API 키는 이 휴대폰 브라우저 안에만 저장돼요. 앱 주소를 남과 공유하지 말고, Anthropic Console에서 월 사용 한도를 낮게 걸어 두면 안전해요.</p>
+        <p class="note">키는 <b>Google AI Studio</b>(aistudio.google.com)에서 무료로 받아요. 결제 정보를 등록하지 않은 키는 무료 한도 안에서만 동작하고 요금이 나가지 않아요. 키는 이 휴대폰 브라우저 안에만 저장돼요. 무료 등급에서는 보낸 영수증 사진이 Google 서비스 개선에 쓰일 수 있어요.</p>
       </div>
       <div class="card-box">
         <h3>백업</h3>
