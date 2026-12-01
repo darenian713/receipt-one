@@ -1051,7 +1051,7 @@ function renderShopping() {
    ========================================================= */
 const RECIPE_SYSTEM = `너는 집에 있는 재료로 만들 수 있는 집밥 요리를 추천하는 한국어 도우미야. JSON으로만 답해. 다른 말은 쓰지 마.
 형식: {"recipes": [{"title": 요리 이름, "time": 조리 시간(분, 숫자), "uses": [가진 재료 중 쓰는 것], "missing": [더 사야 하는 재료], "steps": [조리 순서 3~6개, 각각 한 문장]}]}
-규칙: 요리는 정확히 3가지. 목록 위쪽(오래전에 산 재료)을 먼저 쓰는 요리를 우선해.
+규칙: 요리는 정확히 7가지. 서로 겹치지 않게 국·찌개, 반찬, 한 그릇 요리 등을 골고루 섞어. 목록 위쪽(오래전에 산 재료)을 먼저 쓰는 요리를 앞에 놓아.
 uses에는 목록에 있는 재료 이름을 짧게 써. 소금·후추·물 같은 기본 양념은 missing에 넣지 마. missing은 꼭 필요한 것만 0~4개.`;
 let recipeLoading = false;
 function renderRecipes() {
@@ -1080,7 +1080,7 @@ async function goRecipes() {
     .map(it => `- ${it.name} ${it.quantity}${it.unit || ''} (${STORAGE_LABEL[it.storage]})`).join('\n');
   try {
     const json = await callAI({ system: RECIPE_SYSTEM, text: `우리 집 재료 목록이야 (오래전에 산 순서):\n${list}` });
-    const recipes = (Array.isArray(json?.recipes) ? json.recipes : []).slice(0, 3).map(r => ({
+    const recipes = (Array.isArray(json?.recipes) ? json.recipes : []).slice(0, 7).map(r => ({
       title: String(r?.title || '요리'), time: Number(r?.time) || 15,
       uses: (r?.uses || []).map(String), missing: (r?.missing || []).map(String), steps: (r?.steps || []).map(String).slice(0, 6)
     }));
