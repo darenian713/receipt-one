@@ -55,11 +55,6 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .page-head h1{margin:0;font-family:"Gowun Dodum",Pretendard,sans-serif;font-weight:400;font-size:26px}
 .page-head p{margin:2px 0 0;color:var(--ink-2);font-size:14px}
 
-/* ---------- 배너 ---------- */
-.banner{margin:4px 16px 10px;display:flex;align-items:center;gap:10px;width:calc(100% - 32px);text-align:left;
-  background:var(--coral);color:#fff;border-radius:var(--r);padding:12px 14px;box-shadow:var(--shadow);min-height:44px}
-.banner b{font-weight:700}
-.banner .chev{margin-left:auto;opacity:.85}
 
 /* ---------- 보관 칸 탭 ---------- */
 .stabs{display:flex;gap:6px;padding:6px 14px 4px;overflow-x:auto;scrollbar-width:none}
@@ -102,9 +97,6 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .card .nm{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .nm .q{font-weight:500;color:var(--ink-2);font-size:14px;margin-left:4px}
 .card .sub{font-size:13px;color:var(--ink-3);display:flex;gap:8px;flex-wrap:wrap}
-.dday{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--ink-2);white-space:nowrap}
-.dday.soon{background:#FBE3DF;color:var(--coral)}
-.dday.over{background:var(--coral);color:#fff}
 .minus{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);flex:none}
 .minus:active{background:var(--line)}
 .memo-dot{color:var(--accent)}
@@ -176,6 +168,8 @@ textarea.inp{min-height:72px;resize:vertical}
 .spinner{width:36px;height:36px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .err{background:#FBE3DF;color:#9C4436;border-radius:var(--r);padding:14px 16px;margin-bottom:14px}
+.warn{background:#FFF1D2;color:#7A5714;border-radius:var(--r);padding:12px 14px;margin-bottom:14px;font-size:14px;line-height:1.5}
+.ritem .raw{font-size:12px;color:var(--ink-3);margin-top:4px;word-break:break-all}
 
 /* 확인 화면 */
 .rmeta{background:var(--card);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);margin-bottom:14px}
@@ -278,7 +272,6 @@ textarea.inp{min-height:72px;resize:vertical}
         <div class="date" id="todayLabel"></div>
       </div>
     </header>
-    <button class="banner hidden" id="banner" data-act="banner"></button>
     <div class="stabs" role="tablist" id="stabs"></div>
     <div class="tools">
       <label class="search">
@@ -288,7 +281,6 @@ textarea.inp{min-height:72px;resize:vertical}
       </label>
       <select class="sort" id="sort" aria-label="정렬">
         <option value="purchased">구매일순</option>
-        <option value="expiry">기한 임박순</option>
         <option value="name">이름순</option>
       </select>
     </div>
@@ -307,7 +299,7 @@ textarea.inp{min-height:72px;resize:vertical}
 
   <!-- ========== 요리 추천 탭 ========== -->
   <section id="view-recipes" data-view="recipes" class="hidden">
-    <div class="page-head"><h1>요리 추천</h1><p>지금 있는 재료로, 기한이 급한 것부터</p></div>
+    <div class="page-head"><h1>요리 추천</h1><p>지금 있는 재료로 만들 수 있는 요리</p></div>
     <div id="recipeArea"></div>
   </section>
 
@@ -391,9 +383,7 @@ const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(3
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => ymd(new Date());
-function addDays(dateStr, n) { const d = parseDate(dateStr) || new Date(); d.setDate(d.getDate() + Math.round(n)); return ymd(d); }
 function parseDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; }
-function daysLeft(exp) { const d = parseDate(exp); if (!d) return null; const t = parseDate(today()); return Math.round((d - t) / 86400000); }
 const won = n => (Math.round(Number(n) || 0)).toLocaleString('ko-KR') + '원';
 const shortDate = s => { const d = parseDate(s); return d ? `${d.getMonth() + 1}/${d.getDate()}` : ''; };
 const norm = s => String(s || '').toLowerCase().replace(/[\s()\[\]·,._\-/]/g, '');
@@ -406,7 +396,7 @@ const CAT_EMOJI = {
   '채소': '🥬', '과일': '🍎', '육류': '🥩', '수산': '🐟', '유제품': '🥛', '계란': '🥚', '냉동식품': '🧊',
   '면·가공식품': '🍜', '소스·양념': '🧂', '음료': '🧃', '간식': '🍪', '기타식품': '🍽️', '비식품': '🧴'
 };
-// [키워드들, 분류, 보관 칸, 권장 보관 일수] — 위에서부터 먼저 맞는 규칙 사용
+// [키워드들, 분류, 보관 칸, (예전에 쓰던 권장 보관 일수 — 지금은 안 씀)] — 위에서부터 먼저 맞는 규칙 사용
 const RULES = [
   [['아이스크림', '아이스바', '빙과', '하겐다즈', '메로나', '월드콘', '설레임'], '간식', 'freezer', 90],
   [['냉동', '만두', '얼음', '냉동피자', '떡갈비', '너겟', '돈까스', '돈가스', '치킨텐더', '동그랑땡', '핫바', '볶음밥'], '냉동식품', 'freezer', 90],
@@ -428,11 +418,11 @@ const RULES = [
 ];
 function guess(name) {
   const n = String(name || '').replace(/\s/g, '');
-  if (!n) return { category: '기타식품', storage: 'fridge', shelfDays: 7 };
-  for (const [kw, category, storage, shelfDays] of RULES) {
-    if (kw.some(k => n.includes(k))) return { category, storage, shelfDays };
+  if (!n) return { category: '기타식품', storage: 'fridge' };
+  for (const [kw, category, storage] of RULES) {
+    if (kw.some(k => n.includes(k))) return { category, storage };
   }
-  return { category: '기타식품', storage: 'fridge', shelfDays: 7 }; // 키워드가 없으면 냉장이 기본
+  return { category: '기타식품', storage: 'fridge' }; // 키워드가 없으면 냉장이 기본
 }
 const emojiOf = it => CAT_EMOJI[it.category] || CAT_EMOJI[guess(it.name).category] || '🍽️';
 
@@ -463,19 +453,11 @@ function setTab(tab) {
 /* =========================================================
    냉장고 탭
    ========================================================= */
-function soonItems() { return S.items.filter(it => { const d = daysLeft(it.expiresAt); return d != null && d <= 3; }); }
 function sortItems(arr) {
   const a = [...arr];
   if (ui.sort === 'name') a.sort((x, y) => x.name.localeCompare(y.name, 'ko'));
-  else if (ui.sort === 'expiry') a.sort((x, y) => (daysLeft(x.expiresAt) ?? 1e9) - (daysLeft(y.expiresAt) ?? 1e9) || x.name.localeCompare(y.name, 'ko'));
   else a.sort((x, y) => (y.purchasedAt || '').localeCompare(x.purchasedAt || '') || (y.createdAt || 0) - (x.createdAt || 0));
   return a;
-}
-function ddayHtml(it) {
-  const d = daysLeft(it.expiresAt);
-  if (d == null) return '';
-  if (d < 0) return `<span class="dday over">기한 지남</span>`;
-  return `<span class="dday ${d <= 3 ? 'soon' : ''}">${d === 0 ? 'D-day' : 'D-' + d}</span>`;
 }
 function cardHtml(it) {
   return `<div class="swipe" data-id="${it.id}">
@@ -486,7 +468,6 @@ function cardHtml(it) {
         <div class="nm">${esc(it.name)}<span class="q">${esc(it.quantity)}${esc(it.unit || '')}</span></div>
         <div class="sub"><span>${it.purchasedAt ? shortDate(it.purchasedAt) + ' 구매' : ''}</span>${it.memo ? '<span class="memo-dot">메모 있음</span>' : ''}</div>
       </div>
-      ${ddayHtml(it)}
       <button class="minus" data-act="minus" data-id="${it.id}" aria-label="${esc(it.name)} 하나 먹음">
         <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>
       </button>
@@ -496,15 +477,6 @@ function cardHtml(it) {
 function renderFridge() {
   const now = new Date();
   $('#todayLabel').textContent = now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-
-  // 배너
-  const soon = sortItems(soonItems()).sort((a, b) => daysLeft(a.expiresAt) - daysLeft(b.expiresAt));
-  const banner = $('#banner');
-  if (soon.length) {
-    const first = soon[0].name.replace(/\s*\d+(\.\d+)?\s*(L|ml|g|kg|개|입|팩)\b.*$/i, '').trim() || soon[0].name;
-    banner.innerHTML = `<span aria-hidden="true">⏰</span><span><b>${esc(first)}</b>${soon.length > 1 ? ` 외 ${soon.length - 1}개가` : '이(가)'} 곧 기한이에요</span><svg class="i chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>`;
-    banner.classList.remove('hidden');
-  } else banner.classList.add('hidden');
 
   // 보관 칸 탭
   const counts = { all: S.items.length };
@@ -642,9 +614,9 @@ function openItemSheet(id, preset = {}) {
   const g = guess(preset.name || '');
   const it = editing || Object.assign({
     name: '', quantity: 1, unit: '개', storage: g.storage === 'none' ? 'fridge' : g.storage, purchasedAt: today(),
-    expiresAt: addDays(today(), g.shelfDays || 7), memo: '', price: ''
+    memo: '', price: ''
   }, preset);
-  sheetState = { id: editing ? editing.id : null, storage: it.storage, touchedStorage: !!editing, touchedExp: !!editing, category: it.category || g.category };
+  sheetState = { id: editing ? editing.id : null, storage: it.storage, touchedStorage: !!editing, category: it.category || g.category };
   openSheet(`
     <h2>${editing ? '품목 수정' : '직접 추가'}</h2>
     <form id="itemForm" autocomplete="off">
@@ -657,11 +629,8 @@ function openItemSheet(id, preset = {}) {
         <label class="field" style="flex:.7"><span>단위</span><input class="inp" name="unit" list="units" value="${esc(it.unit || '')}"></label>
       </div>
       <div class="field"><span>보관 칸</span>${segHtml('storage', it.storage)}</div>
-      <div class="row">
-        <label class="field"><span>구매일</span><input class="inp" type="date" name="purchasedAt" value="${esc(it.purchasedAt || '')}"></label>
-        <label class="field"><span>유통기한</span><input class="inp" type="date" name="expiresAt" value="${esc(it.expiresAt || '')}"></label>
-      </div>
       <p class="hint" id="guessHint" style="margin-top:-8px;margin-bottom:12px"></p>
+      <label class="field"><span>구매일</span><input class="inp" type="date" name="purchasedAt" value="${esc(it.purchasedAt || '')}"></label>
       <label class="field"><span>가격 (선택)</span><input class="inp" name="price" type="number" inputmode="numeric" min="0" value="${esc(it.price ?? '')}" placeholder="원"></label>
       <label class="field"><span>메모</span><textarea class="inp" name="memo" placeholder="예: 반 개 남음, 개봉함">${esc(it.memo || '')}</textarea></label>
       <div class="sheet-actions">
@@ -677,12 +646,7 @@ function openItemSheet(id, preset = {}) {
     const g = guess(f.name.value);
     sheetState.category = g.category;
     if (!sheetState.touchedStorage && g.storage !== 'none') setSeg(f, 'storage', g.storage);
-    if (!sheetState.touchedExp && g.shelfDays) f.expiresAt.value = addDays(f.purchasedAt.value || today(), g.shelfDays);
-    $('#guessHint').textContent = f.name.value.trim() ? `${CAT_EMOJI[g.category] || ''} ${g.category} · ${STORAGE_LABEL[sheetState.storage] || '냉장'} 보관 · 약 ${g.shelfDays || 7}일 권장` : '';
-  });
-  f.expiresAt.addEventListener('input', () => sheetState && (sheetState.touchedExp = true));
-  f.purchasedAt.addEventListener('change', () => {
-    if (sheetState && !sheetState.touchedExp && !sheetState.id) f.expiresAt.value = addDays(f.purchasedAt.value || today(), guess(f.name.value).shelfDays || 7);
+    $('#guessHint').textContent = f.name.value.trim() ? `${CAT_EMOJI[g.category] || ''} ${g.category} · ${STORAGE_LABEL[sheetState.storage] || '냉장'} 보관 추천` : '';
   });
   f.addEventListener('submit', e => {
     e.preventDefault();
@@ -690,7 +654,7 @@ function openItemSheet(id, preset = {}) {
     if (!name) return f.name.focus();
     const data = {
       name, quantity: Math.max(0, Number(f.quantity.value) || 1), unit: f.unit.value.trim(),
-      storage: sheetState.storage, purchasedAt: f.purchasedAt.value || today(), expiresAt: f.expiresAt.value || '',
+      storage: sheetState.storage, purchasedAt: f.purchasedAt.value || today(),
       memo: f.memo.value.trim(), price: f.price.value === '' ? null : Number(f.price.value), category: sheetState.category
     };
     if (sheetState.id) {
@@ -715,58 +679,65 @@ function setSeg(root, name, v) {
    ========================================================= */
 // 모델 이름이 자주 바뀌어서 '최신 Flash'를 가리키는 별칭을 기본값으로 쓰고,
 // 없거나 붐비면 가벼운 모델로 한 번 더 시도함
+// (Gemini 3 이후 모델은 temperature를 기본값 1.0으로 두라고 안내하고 있어서 따로 바꾸지 않음)
 const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
-async function callAI({ system, text, image }) {
+async function callAI({ system, text, image, images, schema }) {
   const key = (S.settings.apiKey || '').trim();
   if (!key) throw new UserError('설정에서 Gemini API 키를 먼저 입력해 주세요.', 'nokey');
   const first = (S.settings.model || DEFAULT_MODEL).trim();
   const models = [first, ...FALLBACK_MODELS.filter(m => m !== first)];
   const parts = [];
-  if (image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: image } });
+  (images || (image ? [image] : [])).forEach(data => parts.push({ inlineData: { mimeType: 'image/jpeg', data } }));
   parts.push({ text });
-  const payload = JSON.stringify({
+  const makePayload = useSchema => JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 }
+    generationConfig: Object.assign({ responseMimeType: 'application/json', maxOutputTokens: 16384 },
+      useSchema ? { responseSchema: schema } : {})
   });
   let lastErr = null;
   for (const model of models) {
-    let res;
-    try {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-        body: payload
-      });
-    } catch (e) {
-      throw new UserError('인터넷 연결을 확인해 주세요. 서버에 연결하지 못했어요.');
+    // 답 형식(스키마)을 이 모델이 받아 주지 않으면(400) 스키마 없이 한 번 더 시도
+    let useSchema = !!schema;
+    attempt: for (;;) {
+      let res;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+          body: makePayload(useSchema)
+        });
+      } catch (e) {
+        throw new UserError('인터넷 연결을 확인해 주세요. 서버에 연결하지 못했어요.');
+      }
+      let body = null;
+      try { body = await res.json(); } catch {}
+      if (!res.ok) {
+        const apiMsg = body?.error?.message || '';
+        if (/api key/i.test(apiMsg) || res.status === 401) throw new UserError('Gemini API 키가 올바르지 않아요. 설정에서 다시 확인해 주세요.' + (apiMsg ? `\n(${apiMsg})` : ''), 'badkey');
+        if (res.status === 400 && useSchema) { useSchema = false; continue attempt; }
+        const map = {
+          400: '요청이 올바르지 않아요. 다른 사진으로 다시 시도해 주세요.',
+          403: '이 API 키로는 사용할 수 없어요. Google AI Studio에서 키와 프로젝트 상태를 확인해 주세요.',
+          404: '모델을 찾지 못했어요. 설정의 모델 이름을 확인해 주세요.',
+          429: '무료 사용량을 다 썼거나 요청이 너무 많아요. 잠시(또는 내일) 뒤 다시 시도해 주세요.',
+          500: 'Gemini 서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+          503: 'Gemini 서버가 지금 붐벼요. 잠시 뒤 다시 시도해 주세요.'
+        };
+        const base = map[res.status] || (res.status >= 500 ? map[500] : `오류가 났어요 (${res.status}).`);
+        lastErr = new UserError(base + (apiMsg ? `\n(${apiMsg})` : ''), res.status === 403 ? 'badkey' : '');
+        if ([404, 429, 500, 503].includes(res.status)) break attempt; // 다음 모델로
+        throw lastErr;
+      }
+      if (body?.promptFeedback?.blockReason) throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
+      const cand = body?.candidates?.[0];
+      if (cand?.finishReason === 'MAX_TOKENS') throw new UserError('응답이 너무 길어서 잘렸어요. 다시 시도해 주세요.');
+      if (cand?.finishReason && !['STOP', 'FINISH_REASON_UNSPECIFIED'].includes(cand.finishReason) && !cand?.content?.parts?.length)
+        throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
+      // 생각 요약(thought) 조각은 빼고 실제 답만 씀
+      const out = (cand?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('\n');
+      return parseJsonLoose(out);
     }
-    let body = null;
-    try { body = await res.json(); } catch {}
-    if (!res.ok) {
-      const apiMsg = body?.error?.message || '';
-      if (/api key/i.test(apiMsg) || res.status === 401) throw new UserError('Gemini API 키가 올바르지 않아요. 설정에서 다시 확인해 주세요.' + (apiMsg ? `\n(${apiMsg})` : ''), 'badkey');
-      const map = {
-        400: '요청이 올바르지 않아요. 다른 사진으로 다시 시도해 주세요.',
-        403: '이 API 키로는 사용할 수 없어요. Google AI Studio에서 키와 프로젝트 상태를 확인해 주세요.',
-        404: '모델을 찾지 못했어요. 설정의 모델 이름을 확인해 주세요.',
-        429: '무료 사용량을 다 썼거나 요청이 너무 많아요. 잠시(또는 내일) 뒤 다시 시도해 주세요.',
-        500: 'Gemini 서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
-        503: 'Gemini 서버가 지금 붐벼요. 잠시 뒤 다시 시도해 주세요.'
-      };
-      const base = map[res.status] || (res.status >= 500 ? map[500] : `오류가 났어요 (${res.status}).`);
-      lastErr = new UserError(base + (apiMsg ? `\n(${apiMsg})` : ''), res.status === 403 ? 'badkey' : '');
-      if ([404, 429, 500, 503].includes(res.status)) continue; // 다음 모델로
-      throw lastErr;
-    }
-    if (body?.promptFeedback?.blockReason) throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
-    const cand = body?.candidates?.[0];
-    if (cand?.finishReason === 'MAX_TOKENS') throw new UserError('응답이 너무 길어서 잘렸어요. 다시 시도해 주세요.');
-    if (cand?.finishReason && !['STOP', 'FINISH_REASON_UNSPECIFIED'].includes(cand.finishReason) && !cand?.content?.parts?.length)
-      throw new UserError('AI가 이 요청에 답하지 않았어요. 다른 사진으로 다시 시도해 주세요.');
-    // 생각 요약(thought) 조각은 빼고 실제 답만 씀
-    const out = (cand?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('\n');
-    return parseJsonLoose(out);
   }
   throw lastErr || new UserError('AI에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
@@ -782,12 +753,54 @@ function parseJsonLoose(text) {
 /* =========================================================
    영수증 추가 흐름
    ========================================================= */
-const RECEIPT_SYSTEM = `너는 한국 마트 영수증을 읽는 도우미야. 영수증 사진에서 구매한 품목만 뽑아 JSON으로만 답해. 다른 말은 쓰지 마.
-형식: {"store": 가게 이름 또는 null, "purchasedAt": "YYYY-MM-DD" 또는 null, "total": 합계 금액 숫자 또는 null,
-"items": [{"name": 품목명(영수증 약어는 알아보기 쉽게 풀어 쓰기), "quantity": 숫자, "unit": "개/봉/팩/kg 등",
-"price": 숫자 또는 null, "category": "채소/과일/육류/수산/유제품/계란/냉동식품/면·가공식품/소스·양념/음료/간식/기타식품/비식품",
-"storage": "fridge/freezer/pantry/none", "shelfDays": 그 보관 방법 기준 대략적인 권장 보관 일수}]}
-할인, 합계, 부가세, 포인트, 카드 정보 줄은 품목이 아니므로 빼. 비식품은 storage를 none으로 해.`;
+const CATEGORIES = ['채소', '과일', '육류', '수산', '유제품', '계란', '냉동식품', '면·가공식품', '소스·양념', '음료', '간식', '기타식품', '비식품'];
+const RECEIPT_SYSTEM = `너는 한국 마트·편의점 영수증을 읽는 도우미야. 사진에 실제로 찍힌 글자만 근거로 써. 안 보이거나 흐린 글자를 짐작으로 채우지 마.
+사진이 여러 장이면 영수증 한 장을 위에서 아래로 나눈 조각이고, 조각끼리 위아래가 조금 겹쳐. 겹친 곳에 두 번 보이는 줄은 한 번만 적어.
+
+읽는 방법:
+1. 품목 줄마다 raw에 영수증에 찍힌 상품명을 글자 그대로 옮겨 적어 (줄임말·잘린 글자도 그대로).
+2. 그다음 name에 알아보기 쉬운 이름을 써. 줄임말은 풀어 쓰되 (예: "CJ햇반210G*3" → "햇반 210g 3개입"), raw에 없는 상품을 지어내지 마. 확실하지 않으면 raw를 거의 그대로 써.
+3. quantity는 수량 칸의 숫자(산 개수), unit은 개/봉/팩/병/캔/kg/g 등. 무게로 파는 품목(예: 0.523kg)은 quantity에 무게, unit에 kg.
+4. price는 그 품목에 실제로 낸 금액(수량×단가). 품목 바로 아래에 그 품목의 할인 줄(예: "행사할인 -500")이 있으면 price에서 빼고, 할인 줄은 품목으로 넣지 마.
+5. 특정 품목에 붙지 않은 할인(쿠폰, 전체 할인 등)은 모두 더해서 billDiscount에 양수로 써. 없으면 0.
+6. 부가세, 과세·면세 물품가액, 포인트 적립, 카드 승인 줄은 품목도 할인도 아니야.
+7. 봉투·종량제봉투·보증금·세제 같은 비식품도 빼지 말고 category "비식품", storage "none"으로 넣어.
+8. total은 할인까지 반영한 최종 합계 금액(합계/총액/받을금액). 포인트나 상품권으로 낸 금액을 빼기 전의 금액이야.
+9. purchasedAt은 거래 날짜를 YYYY-MM-DD로. store는 가게 이름.
+10. storage는 한국 가정에서 보통 보관하는 곳: 냉장 fridge, 냉동 freezer, 상온 pantry.
+
+JSON으로만 답해. 형식: {"store": 문자열 또는 null, "purchasedAt": "YYYY-MM-DD" 또는 null,
+"items": [{"raw": 문자열, "name": 문자열, "quantity": 숫자, "unit": 문자열, "price": 숫자 또는 null,
+"category": "${CATEGORIES.join('/')}", "storage": "fridge/freezer/pantry/none"}],
+"billDiscount": 숫자, "total": 숫자 또는 null}`;
+const RECEIPT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    store: { type: 'STRING', nullable: true },
+    purchasedAt: { type: 'STRING', nullable: true, description: 'YYYY-MM-DD' },
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          raw: { type: 'STRING', description: '영수증에 찍힌 상품명 그대로' },
+          name: { type: 'STRING', description: '알아보기 쉽게 풀어 쓴 이름' },
+          quantity: { type: 'NUMBER' },
+          unit: { type: 'STRING' },
+          price: { type: 'NUMBER', nullable: true, description: '품목 할인까지 뺀 실제 금액' },
+          category: { type: 'STRING', enum: CATEGORIES },
+          storage: { type: 'STRING', enum: ['fridge', 'freezer', 'pantry', 'none'] }
+        },
+        required: ['raw', 'name', 'quantity', 'unit', 'price', 'category', 'storage'],
+        propertyOrdering: ['raw', 'name', 'quantity', 'unit', 'price', 'category', 'storage']
+      }
+    },
+    billDiscount: { type: 'NUMBER', description: '품목에 붙지 않은 할인 합계(양수)' },
+    total: { type: 'NUMBER', nullable: true, description: '최종 합계 금액' }
+  },
+  required: ['store', 'purchasedAt', 'items', 'billDiscount', 'total'],
+  propertyOrdering: ['store', 'purchasedAt', 'items', 'billDiscount', 'total']
+};
 
 let screenState = null;
 function openScreen(html) {
@@ -819,23 +832,63 @@ function startReceipt() {
     <p class="hint" style="text-align:center">영수증이 화면에 꽉 차고 글자가 선명하게 보이도록 찍어 주세요</p>`);
 }
 
-function resizeImage(file, maxSide = 1600, quality = 0.8) {
+/* ---------- 영수증 사진 준비 ----------
+   영수증은 길고 좁아서 긴 쪽 기준으로 줄이면 글자가 뭉개짐.
+   가로 폭을 넉넉히 지키고, 긴 영수증은 위아래가 겹치게 잘라 여러 장으로 보냄. */
+const IMG = { maxW: 1400, sliceH: 2000, overlap: 240, maxSlices: 4, quality: 0.85 };
+function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', quality).split(',')[1]);
-    };
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new UserError('사진을 열 수 없어요. 다른 사진으로 시도해 주세요.')); };
     img.src = url;
   });
+}
+// 흑백으로 바꾸고, 가장 어두운 곳·밝은 곳을 기준으로 대비를 살짝 늘림 (흐린 감열지 글자용)
+function enhanceReceipt(ctx, w, h) {
+  let im;
+  try { im = ctx.getImageData(0, 0, w, h); } catch { return; }
+  const d = im.data, hist = new Uint32Array(256), n = w * h;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+    d[i] = y; hist[y]++;
+  }
+  let lo = 0, hi = 255, acc = 0;
+  for (; lo < 255; lo++) { acc += hist[lo]; if (acc > n * 0.01) break; }
+  acc = 0;
+  for (; hi > 0; hi--) { acc += hist[hi]; if (acc > n * 0.01) break; }
+  const range = hi - lo, stretch = range >= 40 && range < 235;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = stretch ? (v - lo) * 255 / range : v;
+  for (let i = 0; i < d.length; i += 4) { const v = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = v; }
+  ctx.putImageData(im, 0, 0);
+}
+async function prepareReceiptImages(file) {
+  const img = await loadImage(file);
+  const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
+  const step = IMG.sliceH - IMG.overlap;
+  const maxH = IMG.sliceH + step * (IMG.maxSlices - 1);
+  let scale = Math.min(1, IMG.maxW / W0);
+  if (H0 * scale > maxH) scale = maxH / H0; // 아주 긴 영수증은 조각 수가 넘치지 않게 조금 더 줄임
+  const w = Math.max(1, Math.round(W0 * scale)), h = Math.max(1, Math.round(H0 * scale));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  enhanceReceipt(ctx, w, h);
+  const toB64 = cv => cv.toDataURL('image/jpeg', IMG.quality).split(',')[1];
+  if (h <= IMG.sliceH * 1.25) return [toB64(c)];
+  const count = Math.min(IMG.maxSlices, Math.ceil((h - IMG.overlap) / step));
+  const segH = Math.ceil((h + (count - 1) * IMG.overlap) / count);
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const y = Math.min(k * (segH - IMG.overlap), h - segH);
+    const p = document.createElement('canvas'); p.width = w; p.height = segH;
+    p.getContext('2d').drawImage(c, 0, y, w, segH, 0, 0, w, segH);
+    out.push(toB64(p));
+  }
+  return out;
 }
 
 async function handleReceiptFile(file) {
@@ -846,8 +899,9 @@ async function handleReceiptFile(file) {
     <div><b>영수증 읽는 중…</b><br><span class="muted">품목을 찾아 보관 칸을 나누고 있어요 (10~30초)</span></div></div></div>`);
   const token = screenState = { loading: true };
   try {
-    const data = await resizeImage(file);
-    const json = await callAI({ system: RECEIPT_SYSTEM, image: data, text: '이 영수증을 읽어 줘.' });
+    const images = await prepareReceiptImages(file);
+    const text = images.length > 1 ? `영수증 한 장을 위에서부터 ${images.length}조각으로 나눈 사진이야. 읽어 줘.` : '이 영수증을 읽어 줘.';
+    const json = await callAI({ system: RECEIPT_SYSTEM, images, text, schema: RECEIPT_SCHEMA });
     if (screenState !== token) return; // 사용자가 닫음
     showConfirm(json);
   } catch (e) {
@@ -876,18 +930,29 @@ function showConfirm(json) {
     const g = guess(name);
     const nonfood = r?.storage === 'none' || r?.category === '비식품';
     const storage = STORAGES.includes(r?.storage) ? r.storage : (g.storage === 'none' ? 'pantry' : g.storage);
-    const days = Number(r?.shelfDays) > 0 ? Number(r.shelfDays) : (g.shelfDays || 7);
+    const raw = String(r?.raw || '').trim();
     return {
-      key: uid(), name, quantity: Number(r?.quantity) > 0 ? Number(r.quantity) : 1, unit: String(r?.unit || '개'),
-      price: r?.price == null || isNaN(Number(r.price)) ? null : Number(r.price),
-      category: CAT_EMOJI[r?.category] ? r.category : g.category, storage, nonfood, checked: !nonfood && !!name,
-      shelfDays: days, expiresAt: addDays(purchasedAt, days)
+      key: uid(), name, raw: raw && norm(raw) !== norm(name) ? raw : '',
+      quantity: Number(r?.quantity) > 0 ? Number(r.quantity) : 1, unit: String(r?.unit || '개'),
+      price: r?.price == null || r.price === '' || isNaN(Number(r.price)) ? null : Number(r.price),
+      category: CAT_EMOJI[r?.category] ? r.category : g.category, storage, nonfood, checked: !nonfood && !!name
     };
   }).filter(r => r.name);
   items.sort((a, b) => a.nonfood - b.nonfood);
   const sumPrices = items.reduce((s, r) => s + (r.price || 0), 0);
-  screenState = { items, purchasedAt, store: json?.store ? String(json.store) : '', total: Number(json?.total) > 0 ? Number(json.total) : (sumPrices || '') };
+  const total = Number(json?.total) > 0 ? Number(json.total) : 0;
+  screenState = { items, purchasedAt, store: json?.store ? String(json.store) : '', total: total || sumPrices || '',
+    check: receiptCheck(items, total, Math.abs(Number(json?.billDiscount) || 0)) };
   renderConfirm();
+}
+// 품목 금액을 다 더해서 영수증 합계와 맞는지 검산 → 다르면 확인 화면에 안내
+function receiptCheck(items, total, billDiscount) {
+  if (!items.length || !total) return '';
+  const noPrice = items.filter(r => r.price == null).length;
+  if (noPrice) return `금액을 읽지 못한 품목이 ${noPrice}개 있어요. 빠지거나 잘못 읽은 품목이 없는지 영수증과 한번 비교해 주세요.`;
+  const sum = items.reduce((s, r) => s + r.price, 0) - billDiscount;
+  if (Math.abs(sum - total) <= 10) return '';
+  return `읽은 품목 금액을 더하면 ${won(sum)}인데 영수증 합계는 ${won(total)}이에요. 빠지거나 잘못 읽은 품목이 없는지 확인해 주세요.`;
 }
 function renderConfirm() {
   const st = screenState;
@@ -899,10 +964,10 @@ function renderConfirm() {
         <div class="meta">
           <input class="inp" data-f="quantity" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.quantity)}" aria-label="수량" style="max-width:76px">
           <input class="inp" data-f="unit" value="${esc(r.unit)}" aria-label="단위" style="max-width:70px">
-          <input class="inp" data-f="expiresAt" type="date" value="${esc(r.expiresAt)}" aria-label="유통기한">
         </div>
         ${segHtml('r-storage', r.storage, true)}
         <div class="tag">${CAT_EMOJI[r.category] || ''} ${esc(r.category)}${r.price != null ? ' · ' + won(r.price) : ''}</div>
+        ${r.raw ? `<div class="raw">영수증: ${esc(r.raw)}</div>` : ''}
       </div>
     </div>`;
   const cnt = st.items.filter(r => r.checked).length;
@@ -916,6 +981,7 @@ function renderConfirm() {
         <label class="field" style="margin:8px 0 0"><span>합계 (지출 기록에 저장)</span><input class="inp" id="rTotal" type="number" inputmode="numeric" value="${esc(st.total)}" placeholder="원"></label>
       </div>
       ${st.items.length ? '' : `<div class="err">영수증에서 품목을 찾지 못했어요. 다시 찍거나 직접 추가해 주세요.</div>`}
+      ${st.check ? `<div class="warn">🧾 ${esc(st.check)}</div>` : ''}
       ${food.length ? `<div class="sec-label">식품 ${food.length}개 · 고칠 곳이 있으면 고쳐 주세요</div>` + food.map(rowHtml).join('') : ''}
       ${non.length ? `<div class="sec-label">비식품 ${non.length}개 · 저장하지 않아요</div>` + non.map(rowHtml).join('') : ''}
     </div>
@@ -941,7 +1007,7 @@ function saveConfirm() {
   const now = Date.now();
   chosen.forEach((r, i) => S.items.push({
     id: uid(), name: r.name.trim(), category: r.category, storage: r.storage, quantity: r.quantity, unit: r.unit,
-    price: r.price, purchasedAt: date, expiresAt: r.expiresAt || addDays(date, r.shelfDays), memo: '', source: 'receipt', createdAt: now + i
+    price: r.price, purchasedAt: date, memo: '', source: 'receipt', createdAt: now + i
   }));
   persist.items();
   if (total > 0) { S.receipts.push({ id: uid(), date, store: store || '마트', total }); persist.receipts(); }
@@ -985,14 +1051,14 @@ function renderShopping() {
    ========================================================= */
 const RECIPE_SYSTEM = `너는 집에 있는 재료로 만들 수 있는 집밥 요리를 추천하는 한국어 도우미야. JSON으로만 답해. 다른 말은 쓰지 마.
 형식: {"recipes": [{"title": 요리 이름, "time": 조리 시간(분, 숫자), "uses": [가진 재료 중 쓰는 것], "missing": [더 사야 하는 재료], "steps": [조리 순서 3~6개, 각각 한 문장]}]}
-규칙: 요리는 정확히 3가지. 기한이 임박하거나 지난 재료(D-값이 작은 것)를 먼저 쓰는 요리를 우선해.
+규칙: 요리는 정확히 3가지. 목록 위쪽(오래전에 산 재료)을 먼저 쓰는 요리를 우선해.
 uses에는 목록에 있는 재료 이름을 짧게 써. 소금·후추·물 같은 기본 양념은 missing에 넣지 마. missing은 꼭 필요한 것만 0~4개.`;
 let recipeLoading = false;
 function renderRecipes() {
   const area = $('#recipeArea');
   const lr = S.lastRecipes;
   let html = `<div class="hero-card">
-      <p>${S.items.length ? `지금 ${S.items.length}가지 재료가 있어요${soonItems().length ? `, 그중 ${soonItems().length}개는 기한이 급해요` : ''}.` : '냉장고가 비어 있어요. 먼저 재료를 넣어 주세요.'}</p>
+      <p>${S.items.length ? `지금 ${S.items.length}가지 재료가 있어요.` : '냉장고가 비어 있어요. 먼저 재료를 넣어 주세요.'}</p>
       <button class="btn pri" data-act="recipe-go" ${recipeLoading || !S.items.length ? 'disabled' : ''}>${recipeLoading ? '고르는 중…' : '🍳 오늘 뭐 먹지?'}</button>
     </div>`;
   if (recipeLoading) html += `<div class="loading" style="min-height:30vh"><div class="spinner"></div><span>재료를 보고 요리를 고르는 중…</span></div>`;
@@ -1010,10 +1076,10 @@ function renderRecipes() {
 async function goRecipes() {
   if (!S.settings.apiKey) { openSettings('요리 추천을 받으려면 Gemini API 키가 필요해요.'); return; }
   recipeLoading = true; renderRecipes();
-  const list = sortItems(S.items).sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999))
-    .map(it => { const d = daysLeft(it.expiresAt); return `- ${it.name} ${it.quantity}${it.unit || ''} (${STORAGE_LABEL[it.storage]}${d == null ? '' : d < 0 ? ', 기한 지남' : `, D-${d}`})`; }).join('\n');
+  const list = [...S.items].sort((a, b) => (a.purchasedAt || '').localeCompare(b.purchasedAt || '') || (a.createdAt || 0) - (b.createdAt || 0))
+    .map(it => `- ${it.name} ${it.quantity}${it.unit || ''} (${STORAGE_LABEL[it.storage]})`).join('\n');
   try {
-    const json = await callAI({ system: RECIPE_SYSTEM, text: `우리 집 재료 목록이야 (기한 임박순):\n${list}` });
+    const json = await callAI({ system: RECIPE_SYSTEM, text: `우리 집 재료 목록이야 (오래전에 산 순서):\n${list}` });
     const recipes = (Array.isArray(json?.recipes) ? json.recipes : []).slice(0, 3).map(r => ({
       title: String(r?.title || '요리'), time: Number(r?.time) || 15,
       uses: (r?.uses || []).map(String), missing: (r?.missing || []).map(String), steps: (r?.steps || []).map(String).slice(0, 6)
@@ -1125,8 +1191,7 @@ async function importData(file) {
 function updateBadges() {
   const open = S.shopping.filter(s => !s.checked).length;
   const dot = $('#shopDot'); dot.textContent = open; dot.classList.toggle('hidden', !open);
-  const n = soonItems().length;
-  try { if ('setAppBadge' in navigator) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch {}
+  try { if ('clearAppBadge' in navigator) navigator.clearAppBadge(); } catch {}
 }
 function render() {
   if (ui.tab === 'fridge') renderFridge();
@@ -1177,8 +1242,6 @@ document.addEventListener('click', e => {
     case 'sheet-delete': { const sid = sheetState?.id; closeSheet(); if (sid) removeItem(sid); break; }
     case 'close-screen': closeScreen(); break;
     case 'open-settings': openSettings(); break;
-    case 'banner': ui.sort = 'expiry'; ui.storage = 'all'; $('#sort').value = 'expiry'; renderFridge();
-      $('#stabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
     case 'err-retry': closeScreen(); setTimeout(startReceipt, 220); break;
     case 'err-manual': closeScreen(); setTimeout(() => openItemSheet(null), 220); break;
     case 'err-settings': openSettings(); break;
@@ -1235,7 +1298,7 @@ $('#shopForm').addEventListener('submit', e => {
   if (!addToShopping(v, 'manual')) toast('이미 목록에 있어요');
   $('#shopInput').value = ''; render();
 });
-// 날짜가 바뀌면 D-day 갱신
+// 다시 열면 오늘 날짜 갱신
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 render();
