@@ -102,6 +102,9 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .minus{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);flex:none}
 .minus:active{background:var(--line)}
 .memo-dot{color:var(--accent)}
+.dbadge{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;background:var(--coral);vertical-align:1px}
+.dbadge.soon{background:#E9A23B}
+.dbadge.over{background:#8A6F66}
 
 .empty{text-align:center;padding:10px 32px 0}
 .empty img{width:min(260px,70%);display:block;margin:0 auto}
@@ -461,14 +464,28 @@ function sortItems(arr) {
   else a.sort((x, y) => (y.purchasedAt || '').localeCompare(x.purchasedAt || '') || (y.createdAt || 0) - (x.createdAt || 0));
   return a;
 }
+// 유통기한(D-day): 냉장 칸 품목만 표시. EXPIRY_SOON일 이하로 남으면 임박으로 봄
+const EXPIRY_SOON = 3;
+function daysLeft(it) {
+  if (it.storage !== 'fridge') return null;
+  const e = parseDate(it.expiresAt), t = parseDate(today());
+  return e && t ? Math.round((e - t) / 86400000) : null;
+}
+const isSoon = it => { const d = daysLeft(it); return d !== null && d <= EXPIRY_SOON; };
+function dBadge(it) {
+  const d = daysLeft(it);
+  if (d === null || d > EXPIRY_SOON) return '';
+  if (d < 0) return `<span class="dbadge over">D+${-d} 지남</span>`;
+  return `<span class="dbadge ${d <= 1 ? '' : 'soon'}">${d === 0 ? 'D-DAY' : 'D-' + d}</span>`;
+}
 function cardHtml(it) {
   return `<div class="swipe" data-id="${it.id}">
     <div class="swipe-bg"><button data-act="eat" data-id="${it.id}" tabindex="-1">✓<span>다 먹음</span></button></div>
     <div class="card" data-st="${it.storage}" data-id="${it.id}" role="button" tabindex="0" aria-label="${esc(it.name)} 수정">
       <div class="emo" aria-hidden="true">${emojiOf(it)}</div>
       <div class="mid">
-        <div class="nm">${esc(it.name)}<span class="q">${esc(it.quantity)}${esc(it.unit || '')}</span></div>
-        <div class="sub"><span>${it.purchasedAt ? shortDate(it.purchasedAt) + ' 구매' : ''}</span>${it.memo ? '<span class="memo-dot">메모 있음</span>' : ''}</div>
+        <div class="nm">${esc(it.name)}<span class="q">${esc(it.quantity)}${esc(it.unit || '')}</span>${dBadge(it)}</div>
+        <div class="sub"><span>${it.purchasedAt ? shortDate(it.purchasedAt) + ' 구매' : ''}</span>${it.storage === 'fridge' && it.expiresAt ? `<span>· 유통기한 ${shortDate(it.expiresAt)}</span>` : ''}${it.memo ? '<span class="memo-dot">메모 있음</span>' : ''}</div>
       </div>
       <button class="minus" data-act="minus" data-id="${it.id}" aria-label="${esc(it.name)} 하나 먹음">
         <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>
@@ -476,15 +493,20 @@ function cardHtml(it) {
     </div>
   </div>`;
 }
-// 냉장 칸은 소스·양념(고추장·마요네즈 등)을 아래에 따로 묶어서 보여줌
+// 냉장 칸: 유통기한 임박 → 일반 식재료 → 소스·양념 순으로 묶어서 보여줌
 function shelfHtml(st, arr, q) {
   const empty = `<div class="shelf-empty">${q ? '검색 결과가 없어요' : '비어 있어요'}</div>`;
   if (st !== 'fridge') return arr.length ? arr.map(cardHtml).join('') : empty;
-  const sauce = arr.filter(i => i.category === '소스·양념');
-  const food = arr.filter(i => i.category !== '소스·양념');
-  let html = food.length ? food.map(cardHtml).join('') : (sauce.length ? '' : empty);
-  if (sauce.length) html += `<div class="shelf-sub">${CAT_EMOJI['소스·양념']} 소스·양념<span class="n">${sauce.length}</span></div>` + sauce.map(cardHtml).join('');
-  return html;
+  const soon = arr.filter(isSoon).sort((a, b) => daysLeft(a) - daysLeft(b));
+  const rest = arr.filter(i => !isSoon(i));
+  const sauce = rest.filter(i => i.category === '소스·양념');
+  const food = rest.filter(i => i.category !== '소스·양념');
+  const head = (label, n) => `<div class="shelf-sub">${label}<span class="n">${n}</span></div>`;
+  let html = '';
+  if (soon.length) html += head('⏰ 유통기한 임박', soon.length) + soon.map(cardHtml).join('');
+  if (food.length) html += (soon.length ? head('🧊 그 외 냉장', food.length) : '') + food.map(cardHtml).join('');
+  if (sauce.length) html += head(CAT_EMOJI['소스·양념'] + ' 소스·양념', sauce.length) + sauce.map(cardHtml).join('');
+  return html || empty;
 }
 function renderFridge() {
   const now = new Date();
@@ -643,6 +665,7 @@ function openItemSheet(id, preset = {}) {
       <div class="field"><span>보관 칸</span>${segHtml('storage', it.storage)}</div>
       <p class="hint" id="guessHint" style="margin-top:-8px;margin-bottom:12px"></p>
       <label class="field"><span>구매일</span><input class="inp" type="date" name="purchasedAt" value="${esc(it.purchasedAt || '')}"></label>
+      <label class="field" id="expField"><span>유통기한 (선택 · 냉장 칸만 D-day로 표시돼요)</span><input class="inp" type="date" name="expiresAt" value="${esc(it.expiresAt || '')}"></label>
       <label class="field"><span>가격 (선택)</span><input class="inp" name="price" type="number" inputmode="numeric" min="0" value="${esc(it.price ?? '')}" placeholder="원"></label>
       <label class="field"><span>메모</span><textarea class="inp" name="memo" placeholder="예: 반 개 남음, 개봉함">${esc(it.memo || '')}</textarea></label>
       <div class="sheet-actions">
@@ -667,7 +690,7 @@ function openItemSheet(id, preset = {}) {
     const data = {
       name, quantity: Math.max(0, Number(f.quantity.value) || 1), unit: f.unit.value.trim(),
       storage: sheetState.storage, purchasedAt: f.purchasedAt.value || today(),
-      memo: f.memo.value.trim(), price: f.price.value === '' ? null : Number(f.price.value), category: sheetState.category
+      expiresAt: f.expiresAt.value || '', memo: f.memo.value.trim(), price: f.price.value === '' ? null : Number(f.price.value), category: sheetState.category
     };
     if (sheetState.id) {
       const cur = S.items.find(i => i.id === sheetState.id);
