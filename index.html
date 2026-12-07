@@ -80,6 +80,8 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .shelf-list{display:flex;flex-direction:column;gap:8px}
 .shelf-board{height:7px;margin:12px -4px 0;border-radius:4px;background:linear-gradient(var(--wood),#CDA878);box-shadow:0 3px 6px rgba(120,90,70,.12)}
 .shelf-empty{color:var(--ink-3);font-size:14px;padding:6px 4px}
+.shelf-sub{display:flex;align-items:center;gap:6px;margin:14px 2px 2px;font-weight:700;font-size:14px;color:var(--ink-2,var(--ink-3))}
+.shelf-sub .n{font-weight:500;color:var(--ink-3);font-size:13px}
 
 .swipe{position:relative;border-radius:var(--r);overflow:hidden;background:var(--coral)}
 .swipe-bg{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center}
@@ -474,6 +476,16 @@ function cardHtml(it) {
     </div>
   </div>`;
 }
+// 냉장 칸은 소스·양념(고추장·마요네즈 등)을 아래에 따로 묶어서 보여줌
+function shelfHtml(st, arr, q) {
+  const empty = `<div class="shelf-empty">${q ? '검색 결과가 없어요' : '비어 있어요'}</div>`;
+  if (st !== 'fridge') return arr.length ? arr.map(cardHtml).join('') : empty;
+  const sauce = arr.filter(i => i.category === '소스·양념');
+  const food = arr.filter(i => i.category !== '소스·양념');
+  let html = food.length ? food.map(cardHtml).join('') : (sauce.length ? '' : empty);
+  if (sauce.length) html += `<div class="shelf-sub">${CAT_EMOJI['소스·양념']} 소스·양념<span class="n">${sauce.length}</span></div>` + sauce.map(cardHtml).join('');
+  return html;
+}
 function renderFridge() {
   const now = new Date();
   $('#todayLabel').textContent = now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -500,7 +512,7 @@ function renderFridge() {
     if (ui.storage === 'all' && !arr.length && q) return '';
     return `<section class="shelf">
       <div class="shelf-head"><img src="${STORAGE_IMG[st]}" alt="">${STORAGE_LABEL[st]}<span class="n">${arr.length}</span></div>
-      <div class="shelf-list">${arr.length ? arr.map(cardHtml).join('') : `<div class="shelf-empty">${q ? '검색 결과가 없어요' : '비어 있어요'}</div>`}</div>
+      <div class="shelf-list">${shelfHtml(st, arr, q)}</div>
       <div class="shelf-board" aria-hidden="true"></div>
     </section>`;
   }).join('') || `<div class="blank">‘${esc(ui.q)}’ 검색 결과가 없어요</div>`;
